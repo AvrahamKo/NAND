@@ -5,57 +5,125 @@
 // Unported [License](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 // File name: projects/12/Memory.jack
 
-/**
- * This library provides two services: direct access to the computer's main
- * memory (RAM), and allocation and recycling of memory blocks. The Hack RAM
- * consists of 32,768 words, each holding a 16-bit binary number.
- */ 
+/** Provides access to RAM and manages the heap between RAM[2048] and the screen. */
 class Memory {
-    /** Initializes the class. */
+    static Array ram, freeList;
+
     function void init() {
-        // Pseudocode:
-        // 1. freeList = heapBase
-        // 2. freeList.length = heapLength
-        // 3. freeList.next = null
+        let ram = 0;
+        let freeList = 2048;
+        let freeList[0] = 14336;
+        let freeList[1] = 0;
+        return;
     }
 
     /** Returns the RAM value at the given address. */
     function int peek(int address) {
+        return ram[address];
     }
 
-    /** Sets the RAM value at the given address to the given value. */
+    /** Sets the RAM value at the given address. */
     function void poke(int address, int value) {
+        let ram[address] = value;
+        return;
     }
 
-    /** Finds an available RAM block of the given size and returns
-     *  a reference to its base address. Assume size > 0. */
+    /** Allocates size words and returns -1 when no block fits. */
     function int alloc(int size) {
-        // Pseudocode:
-        // 1. Search freeList using best-fit or first-fit heuristics to obtain
-        //    a segment with segment.length > size.
-        //    If no such segment is found, return -1.
-        // 2. block = needed part of the found segment (or all of it, if the 
-        //            segment remainder is too small).
-        // 3. block[-1] = size + 1 // Remember block size, for de-allocation
-        // 4. Update freeList to reflect the allocation
-        // 5. Return block
-        // The figure MemoryTest/MemoryFreeListExample.png illustrates how
-        // the freeList should look like.
+        var Array block, previous, next;
+        var int needed, remaining;
+
+        if (size < 1) {
+            do Sys.error(5);
+            return -1;
+        }
+        if (size > 14335) {
+            return -1;
+        }
+        let needed = size + 1;
+        let block = freeList;
+        while (~(block = 0)) {
+            let remaining = block[0] - needed;
+            if (~(remaining < 0)) {
+                let next = block[1];
+                if (remaining > 1) {
+                    let next = block + needed;
+                    let next[0] = remaining;
+                    let next[1] = block[1];
+                }
+                if (previous = 0) {
+                    let freeList = next;
+                } else {
+                    let previous[1] = next;
+                }
+                // A one-word remainder cannot hold a free-list node.
+                // A negative header records that extra word without changing the payload size.
+                if (remaining = 1) {
+                    let block[0] = -needed;
+                } else {
+                    let block[0] = needed;
+                }
+                return block + 1;
+            }
+            let previous = block;
+            let block = block[1];
+        }
+        return -1;
     }
 
-    /** De-allocates the given object (cast as an array) by making
-     *  it available for future allocations. */
+    /** Reinserts a block into the address-ordered free list and merges its neighbors. */
     function void deAlloc(Array o) {
-        // Pseudocode:
-        // 1. segment = o - 1
-        // 2. Insert segment into the freeList
-    }    
+        var Array block, previous, next;
+        var int span;
+        if (o = 0) {
+            return;
+        }
+        let block = o - 1;
+        let span = block[0];
+        if (span < 0) {
+            let span = 1 - span;
+        }
 
-    /** Returns the maximal element contained in the given Array/object. 
-     *  Assume inputs are initialized and contain at least one element. */
+        let next = freeList;
+        while (~(next = 0) & (next < block)) {
+            let previous = next;
+            let next = next[1];
+        }
+        if ((block + span) = next) {
+            let span = span + next[0];
+            let next = next[1];
+        }
+        let block[0] = span;
+        let block[1] = next;
+        if (previous = 0) {
+            let freeList = block;
+        } else {
+            if ((previous + previous[0]) = block) {
+                let previous[0] = previous[0] + span;
+                let previous[1] = next;
+            } else {
+                let previous[1] = block;
+            }
+        }
+        return;
+    }
+
+    /** Returns the greatest element of an initialized, nonempty array. */
     function int max(Array o) {
-        // Hint: the algorithm you need to implement in Memory.alloc saves the
-        // size of the allocated block in the memory cell right before the 
-        // start of the block, and this can be used to implement Memory.max.
+        var int i, length, largest;
+        let length = o[-1];
+        if (length < 0) {
+            let length = -length;
+        }
+        let length = length - 1;
+        let largest = o[0];
+        let i = 1;
+        while (i < length) {
+            if (o[i] > largest) {
+                let largest = o[i];
+            }
+            let i = i + 1;
+        }
+        return largest;
     }
 }

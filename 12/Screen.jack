@@ -4,72 +4,158 @@
 // as allowed by the Creative Common Attribution-NonCommercial-ShareAlike 3.0
 // Unported [License](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 
-/**
- * A library of functions for displaying graphics on the screen.
- * The Hack physical screen consists of 256 rows (indexed 0..255, top to bottom)
- * of 512 pixels each (indexed 0..511, left to right). The top left pixel on 
- * the screen is indexed (0,0).
- */
+/** Draws graphics on the 512 by 256 pixel Hack screen. */
 class Screen {
-        /** Initializes the Screen. */
-        function void init() {
+    static Array pixels, lowBits;
+    static boolean color;
+
+    function void init() {
+        var int i, mask;
+        let pixels = 16384;
+        let color = true;
+        let lowBits = Array.new(17);
+        let mask = 0;
+        let i = 0;
+        while (i < 17) {
+            let lowBits[i] = mask;
+            let mask = mask + mask + 1;
+            let i = i + 1;
+        }
+        return;
+    }
+
+    function void clearScreen() {
+        var int word;
+        while (word < 8192) {
+            let pixels[word] = 0;
+            let word = word + 1;
+        }
+        return;
+    }
+
+    function void setColor(boolean b) {
+        let color = b;
+        return;
+    }
+
+    function boolean onScreen(int x, int y) {
+        return (x > -1) & (x < 512) & (y > -1) & (y < 256);
+    }
+
+    function void paintWord(int word, int mask) {
+        if (color) {
+            let pixels[word] = pixels[word] | mask;
+        } else {
+            let pixels[word] = pixels[word] & ~mask;
+        }
+        return;
+    }
+
+    function void plot(int x, int y) {
+        var int bit;
+        let bit = x & 15;
+        do Screen.paintWord((^^^^^y) + (####x), lowBits[bit + 1] - lowBits[bit]);
+        return;
+    }
+
+    function void drawPixel(int x, int y) {
+        if (~Screen.onScreen(x, y)) {
+            do Sys.error(7);
+        }
+        do Screen.plot(x, y);
+        return;
+    }
+
+    // Paints the two partial words and fills complete words in between.
+    function void drawSpan(int left, int right, int y) {
+        var int first, last, row, leftMask, rightMask;
+        let row = ^^^^^y;
+        let first = row + (####left);
+        let last = row + (####right);
+        let leftMask = ~lowBits[left & 15];
+        let rightMask = lowBits[(right & 15) + 1];
+        if (first = last) {
+            do Screen.paintWord(first, leftMask & rightMask);
+            return;
+        }
+        do Screen.paintWord(first, leftMask);
+        let first = first + 1;
+        while (first < last) {
+            let pixels[first] = color;
+            let first = first + 1;
+        }
+        do Screen.paintWord(last, rightMask);
+        return;
+    }
+
+    /** Draws the line between the given endpoints, including both endpoints. */
+    function void drawLine(int x1, int y1, int x2, int y2) {
+        var int dx, dy, stepX, stepY, error, twiceError;
+        if (~(Screen.onScreen(x1, y1) & Screen.onScreen(x2, y2))) {
+            do Sys.error(8);
+        }
+        if (y1 = y2) {
+            do Screen.drawSpan(Math.min(x1, x2), Math.max(x1, x2), y1);
+            return;
         }
 
-        /** Erases the entire screen. */
-        function void clearScreen() {
+        let dx = Math.abs(x2 - x1);
+        let dy = -Math.abs(y2 - y1);
+        let stepX = 1;
+        let stepY = 1;
+        if (x2 < x1) {
+            let stepX = -1;
         }
+        if (y2 < y1) {
+            let stepY = -1;
+        }
+        let error = dx + dy;
+        while (true) {
+            do Screen.plot(x1, y1);
+            if ((x1 = x2) & (y1 = y2)) {
+                return;
+            }
+            let twiceError = error + error;
+            if (~(twiceError < dy)) {
+                let error = error + dy;
+                let x1 = x1 + stepX;
+            }
+            if (~(twiceError > dx)) {
+                let error = error + dx;
+                let y1 = y1 + stepY;
+            }
+        }
+        return;
+    }
 
-        /** Sets the current color, to be used for all subsequent drawXXX commands.
-         *    Black is represented by true, white by false. */
-        function void setColor(boolean b) {
+    function void drawRectangle(int x1, int y1, int x2, int y2) {
+        if (~(Screen.onScreen(x1, y1) & Screen.onScreen(x2, y2))
+                | (x2 < x1) | (y2 < y1)) {
+            do Sys.error(9);
         }
+        while (~(y1 > y2)) {
+            do Screen.drawSpan(x1, x2, y1);
+            let y1 = y1 + 1;
+        }
+        return;
+    }
 
-        /** Draws the (x,y) pixel, using the current color. */
-        function void drawPixel(int x, int y) {
-            // For this function, you will need to calculate the value x%16.
-            // It should be calculated quickly without using multiplication or
-            // division, using exactly one basic math/logical operation.
-            // In addition, calculating 16384 + y * 32 + x/16 should not use
-            // division or multiplication.
-            // Pseudocode:
-            // 1. Compute the RAM address where the (x,y) pixel is
-            //    represented: 16384 + (32*y) + (x/16).
-            // 2. Use Memory.peek to get the 16-bit value of this address
-            // 3. Use some bitwise operation to set (only) the bit that corresponds
-            //    to the pixel to the current color.
-            // 4. Use Memory.poke to write the modified 16-bit value to the RAM
-            // address.
+    function void drawCircle(int x, int y, int r) {
+        var int dy, row, radiusSquared, halfWidth;
+        if (~Screen.onScreen(x, y)) {
+            do Sys.error(12);
         }
-
-        /** Draws a line from pixel (x1,y1) to pixel (x2,y2), using the current color. */
-        function void drawLine(int x1, int y1, int x2, int y2) {
-            // The case where x1 != x2 and y1 != y2 should be implemented without
-            // multiplication or division.
-            // Pseudocode:
-            // 1. let x = x1, y = y1, a = 0, b = 0, diff = 0
-            // 2. Compute dx and dy
-            // 3. while ((a <= dx) and (b <= dy))
-            // 4.   do drawPixel(x+a, y+b)
-            // 5.   if (diff < 0) { let a=a+1, diff=diff+dy }
-            // 6.   else          { let b=b+1, diff=diff-dx }
-            //
-            // The case where y1 == y2 can be implemented efficiently by
-            // trying to draw as many pixels as possible in a single assignment,
-            // similarly to Fill in project 4.
+        if ((r < 0) | (r > 181)) {
+            do Sys.error(13);
         }
-
-        /** Draws a filled rectangle whose top left corner is (x1, y1)
-         * and bottom right corner is (x2,y2), using the current color. */
-        function void drawRectangle(int x1, int y1, int x2, int y2) {
+        let radiusSquared = r * r;
+        let dy = Math.max(-r, -y);
+        while ((dy < (r + 1)) & ((y + dy) < 256)) {
+            let row = y + dy;
+            let halfWidth = Math.sqrt(radiusSquared - (dy * dy));
+            do Screen.drawSpan(Math.max(0, x - halfWidth), Math.min(511, x + halfWidth), row);
+            let dy = dy + 1;
         }
-
-        /** Draws a filled circle of radius r<=181 around (x,y), using the current color. */
-        function void drawCircle(int x, int y, int r) {
-            // This can be implemented efficiently by drawing multiple lines at
-            // each iteration. You can use multiplication and sqrt.
-            // Pseudocode:
-            // 1. for (dy = -r ... r)
-            // 2.   let halfWidth = sqrt(r*r - dy*dy)
-            // 3.   do drawLine(x-halfWidth, y+dy, x+halfWidth, y+dy)
-        }
+        return;
+    }
 }

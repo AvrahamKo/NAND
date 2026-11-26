@@ -7,7 +7,7 @@
 
 /**
  * A library of functions for writing text on the screen.
- * The Hack physical screen consists of 512 rows of 256 pixels each.
+ * The Hack physical screen consists of 256 rows of 512 pixels each.
  * The library uses a fixed font, in which each character is displayed 
  * within a frame which is 11 pixels high (including 1 pixel for inter-line 
  * spacing) and 8 pixels wide (including 2 pixels for inter-character spacing).
@@ -19,22 +19,26 @@
 class Output {
 
     // Character map for displaying characters
-    static Array charMaps; 
+    static Array charMaps, screen;
+    static int cursorRow, cursorColumn;
 
     /** Initializes the screen, and locates the cursor at the screen's top-left. */
     function void init() {
+        let screen = 16384;
+        let cursorRow = 0;
+        let cursorColumn = 0;
+        do Output.initMap();
+        return;
     }
 
     // Initializes the character map array
     function void initMap() {
-        var int i;
-    
         let charMaps = Array.new(127);
         
         // Black square, used for displaying non-printable characters.
         do Output.create(0,63,63,63,63,63,63,63,63,63,0,0);
 
-        // Assigns the bitmap for each character in the charachter set.
+        // Assigns the bitmap for each character in the character set.
         // The first parameter is the character index, the next 11 numbers
         // are the values of each row in the frame that represents this character.
         do Output.create(32,0,0,0,0,0,0,0,0,0,0,0);          //
@@ -73,7 +77,7 @@ class Output {
         do Output.create(64,30,51,51,59,59,59,27,3,30,0,0);  // @
         do Output.create(63,30,51,51,24,12,12,0,12,12,0,0);  // ?
 
-        do Output.create(65,0,0,0,0,0,0,0,0,0,0,0);          // A ** TO BE FILLED **
+        do Output.create(65,12,30,51,51,63,51,51,51,51,0,0); // A
         do Output.create(66,31,51,51,51,31,51,51,51,31,0,0); // B
         do Output.create(67,28,54,35,3,3,3,35,54,28,0,0);    // C
         do Output.create(68,15,27,51,51,51,51,51,27,15,0,0); // D
@@ -175,33 +179,100 @@ class Output {
         return charMaps[c];
     }
 
-    /** Moves the cursor to the j-th column of the i-th row,
-     *  and erases the character displayed there. */
+    /** Moves the cursor and erases the character at its destination. */
     function void moveCursor(int i, int j) {
+        if ((i < 0) | (i > 22) | (j < 0) | (j > 63)) {
+            do Sys.error(20);
+        }
+        let cursorRow = i;
+        let cursorColumn = j;
+        do Output.drawChar(32);
+        return;
     }
 
-    /** Displays the given character at the cursor location,
-     *  and advances the cursor one column forward. */
+    // Each screen word contains two 8-pixel character rows.
+    function void drawChar(char c) {
+        var Array glyph;
+        var int word, scanline, bits, preserve;
+        var boolean highByte;
+        let glyph = Output.getMap(c);
+        let scanline = (^^^cursorRow) + (^cursorRow) + cursorRow + 1;
+        let word = (^^^^^scanline) + (#cursorColumn);
+        let highByte = (cursorColumn & 1) = 1;
+        let preserve = ~255;
+        if (highByte) {
+            let preserve = 255;
+        }
+        let scanline = 0;
+        while (scanline < 11) {
+            let bits = glyph[scanline];
+            if (highByte) {
+                let bits = ^^^^^^^^bits;
+            }
+            let screen[word] = (screen[word] & preserve) | bits;
+            let word = word + 32;
+            let scanline = scanline + 1;
+        }
+        return;
+    }
+
     function void printChar(char c) {
-        // Your implementation should be as efficient as possible.
-        // For example, you can draw multiple pixels at once, for each row.
+        if (c = 128) {
+            do Output.println();
+            return;
+        }
+        if (c = 129) {
+            do Output.backSpace();
+            return;
+        }
+        do Output.drawChar(c);
+        let cursorColumn = cursorColumn + 1;
+        if (cursorColumn = 64) {
+            do Output.println();
+        }
+        return;
     }
 
-    /** displays the given string starting at the cursor location,
-     *  and advances the cursor appropriately. */
     function void printString(String s) {
+        var int i, count;
+        let count = s.length();
+        while (i < count) {
+            do Output.printChar(s.charAt(i));
+            let i = i + 1;
+        }
+        return;
     }
 
-    /** Displays the given integer starting at the cursor location,
-     *  and advances the cursor appropriately. */
     function void printInt(int i) {
+        var String digits;
+        let digits = String.new(6);
+        do digits.setInt(i);
+        do Output.printString(digits);
+        do digits.dispose();
+        return;
     }
 
-    /** Advances the cursor to the beginning of the next line. */
     function void println() {
+        let cursorColumn = 0;
+        let cursorRow = cursorRow + 1;
+        if (cursorRow = 23) {
+            let cursorRow = 0;
+        }
+        return;
     }
 
-    /** Moves the cursor one column back. */
     function void backSpace() {
+        if (cursorColumn > 0) {
+            let cursorColumn = cursorColumn - 1;
+        } else {
+            let cursorColumn = 63;
+            if (cursorRow = 0) {
+                let cursorRow = 22;
+            } else {
+                let cursorRow = cursorRow - 1;
+            }
+        }
+        do Output.drawChar(32);
+        return;
     }
 }

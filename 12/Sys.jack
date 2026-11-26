@@ -4,29 +4,63 @@
 // as allowed by the Creative Common Attribution-NonCommercial-ShareAlike 3.0
 // Unported [License](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 
-/**
- * A library that supports various program execution services.
- */
+/** Starts and halts programs, provides a delay, and displays OS errors. */
 class Sys {
-    /** Performs all the initializations required by the OS. */
     function void init() {
-        // Pseudocode:
-        // 1. for each relevant OS class, do Class.init
-        //    Some OS classes depend on others, so order is important here!
-        // 2. do Main.main()
-        // 3. do Sys.halt()
+        do Memory.init();
+        do Math.init();
+        do Screen.init();
+        do Output.init();
+        do Keyboard.init();
+        do Main.main();
+        do Sys.halt();
+        return;
     }
 
-    /** Halts program execution. */
     function void halt() {
+        while (true) {
+        }
+        return;
     }
 
-    /** Waits approximately duration milliseconds and returns.  */
+    /** Busy waits for a duration in approximate milliseconds. */
     function void wait(int duration) {
+        var int ticks;
+        if (duration < 0) {
+            do Sys.error(1);
+        }
+        while (duration > 0) {
+            let ticks = 50;
+            while (ticks > 0) {
+                let ticks = ticks - 1;
+            }
+            let duration = duration - 1;
+        }
+        return;
     }
 
-    /** Displays the given error code in the form "ERR<errorCode>",
-     *  and halts the program's execution. */
     function void error(int errorCode) {
+        // Render without allocating so this also works when the heap is full.
+        do Output.printChar(69);
+        do Output.printChar(82);
+        do Output.printChar(82);
+        if (errorCode < 0) {
+            do Output.printChar(45);
+        } else {
+            let errorCode = -errorCode;
+        }
+        do Sys.printErrorDigits(errorCode);
+        do Sys.halt();
+        return;
+    }
+
+    function void printErrorDigits(int value) {
+        var int quotient;
+        let quotient = value / 10;
+        if (~(quotient = 0)) {
+            do Sys.printErrorDigits(quotient);
+        }
+        do Output.printChar(48 + (quotient * 10) - value);
+        return;
     }
 }
